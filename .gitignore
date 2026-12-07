@@ -1,0 +1,14 @@
+# No disc images or game archives in this repository - get them from JASPP.
+*.jfd
+*.hfe
+*.adf
+*.img
+*.zip
+background/
+converted/
+tests/samples/
+
+# Local / generated
+.claude/
+__pycache__/
+*.pyc
