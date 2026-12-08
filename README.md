@@ -120,6 +120,25 @@ the new disc.
 machine. If it works there and the `.hfe` doesn't, please open an issue with
 the converter's output for that disc.
 
+## Writing real floppies
+
+The HFE images can be written straight to a floppy with Greaseweazle; no
+conversion to SCP is needed. Use DD (720K) discs. Some protected discs use
+cylinder 80, so write cylinders 0-80 (check first that your drive can reach
+it with `gw seek 80`):
+
+```
+gw write --tracks=c=0-80:h=0-1 --erase-empty "Game F1234501.hfe"
+```
+
+Greaseweazle starts each track at the index pulse and stops at the next one.
+So the converter keeps 2% of every track spare after the last sector, which
+covers drives spinning up to about 2% fast. Without that spare room, Fire &
+Ice's over-full protection track wrote with its last sector cut short
+(disc error &22). If a track can't be given that margin, the converter says
+so in its notes for that disc. To check a disc, read it back with `gw read`
+and boot the `.scp` in Arculator.
+
 ## Self-test
 
 ```
@@ -146,7 +165,7 @@ the physical feature that causes it:
 | ID CRC error (`&10`) | error &23 | ID field with a deliberately wrong CRC |
 | sector not found (`&40`) | error &10 | the sector is left out (track left unformatted if nothing else is on it) |
 | duplicate sector IDs | the copies alternate | every copy written to the track |
-| more sectors than fit | – | gaps squeezed (index mark dropped); if they still don't fit, the track is lengthened, so the Gotek "spins" it slightly slower |
+| more sectors than fit | – | gaps squeezed (index mark dropped, then gap2 shortened), keeping 2% of the revolution spare at the end so the track survives being written to a real floppy; if they still don't fit, the track is lengthened, so the Gotek "spins" it slightly slower |
 | oversize sector (ID size > track) | the long read, including gap bytes | ID with the claimed size; recorded stream written to the end of the track, so the CRC can never be reached |
 | FM / DD / HD sectors (density 1/2/4) | – | each sector at its own data rate, **including mixed-rate tracks** |
 | DiscOp 3 Read Track dump (`&100000`) | the raw dump | track rebuilt from the dump (missing-clock A1/C2 sync marks restored), checked against the sector records |

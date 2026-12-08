@@ -332,15 +332,24 @@ class Gaps:
         self.sync = 6 if fm else 12          # 00 bytes before a mark
         self.marklen = 1 if fm else 4        # (A1 A1 A1) FE/FB
         self.gap2 = 11 if fm else 22
+        self.gap2_min = 6 if fm else 12      # DAM still well inside the
+                                             # controllers' search window
         self.gap3_std = 27 if fm else 90     # PRM2-270: 90 for ADFS MFM
         self.gap3_min = 4 if fm else 8
         self.gap4a_std = 40 if fm else 80
         self.gap1_std = 26 if fm else 50
 
-    def sector_len(self, sec, data_len=None):
+    def gap2_cut(self, cut):
+        """gap2 shortened by `cut` MFM bytes (half as many for FM)."""
+        return max(self.gap2_min, self.gap2 - (cut // 2 if self.fm else cut))
+
+    def sector_len(self, sec, data_len=None, cut=0):
         n = sec.size if data_len is None else data_len
-        return (self.sync + self.marklen + 6 + self.gap2 +
+        return (self.sync + self.marklen + 6 + self.gap2_cut(cut) +
                 self.sync + self.marklen + n + 2)
+
+
+TAIL_MARGIN_PCT = 2     # spare revolution kept after the last sector
 
 
 def nominal_cells(base_rate):
@@ -363,9 +372,10 @@ def mark_prefix(fm, mark):
     return bytes([mark]) if fm else b'\xA1\xA1\xA1' + bytes([mark])
 
 
-def write_sector(tb, cyl, head, sec, gap3, opts, notes, room=None):
+def write_sector(tb, cyl, head, sec, gap3, opts, notes, room=None, cut=0):
     """Write ID + data field.  `room`, if given, is the number of data bytes
-    that fit before the end of the track (for oversize sectors)."""
+    that fit before the end of the track (for oversize sectors).  `cut`
+    shortens gap2 on over-full tracks (see Gaps.gap2_cut)."""
     fm = sec.density == 1
     rate = sec.rate
     g = Gaps(fm)
@@ -377,7 +387,7 @@ def write_sector(tb, cyl, head, sec, gap3, opts, notes, room=None):
     if sec.flags & F_ID_CRC:
         crc ^= 0xFFFF
     enc(idf + struct.pack('>H', crc))
-    enc(bytes([g.filler]) * g.gap2)
+    enc(bytes([g.filler]) * g.gap2_cut(cut))
 
     data = sec.data if sec.data is not None else bytes(sec.size)
     write_mark(tb, fm, 0xFB, rate)
@@ -417,29 +427,48 @@ def build_sector_track(cyl, head, secs, base_rate, opts, notes):
     cpb = tb.cells_per_byte
     enc = (lambda b: tb.fm(b, rate)) if fm else (lambda b: tb.mfm(b, rate))
 
-    def cells(sec, nbytes=None):
-        return Gaps(sec.density == 1).sector_len(sec, nbytes) * cpb(sec.rate)
+    def cells(sec, nbytes=None, cut=0):
+        return Gaps(sec.density == 1).sector_len(sec, nbytes, cut) * cpb(sec.rate)
 
     # Oversize sector (longer than a whole revolution): it must be the last
     # thing on the track, with its data running up to the index.
     oversize = [s for s in secs if cells(s) > nominal]
     normal = [s for s in secs if s not in oversize]
-    body = sum(cells(s) for s in normal)
     gap_unit = sum(cpb(s.rate) for s in secs)          # cells per gap3 byte
     std_pre = (g.gap4a_std + g.sync + g.marklen + g.gap1_std) * cpb(rate)
+    short_pre = 16 * cpb(rate)
+    cut = 0
     if oversize:
         if len(oversize) > 1 or secs[-1] is not oversize[0]:
             notes.append('WARNING: oversize sector not last on track')
         iam, gap3 = True, g.gap3_std
     else:
-        gap3 = (nominal - std_pre - body) // gap_unit
-        if gap3 >= g.gap3_min:
-            iam, gap3 = True, min(gap3, g.gap3_std)
+        # Leave TAIL_MARGIN of the revolution empty after the last sector.
+        # A real floppy written by Greaseweazle is cut off at the index, so
+        # a drive spinning a little fast would otherwise lose the end of the
+        # last sector.  Fit in order of preference: standard layout; no
+        # index mark; shorter gap2 (the game only reads these tracks, and
+        # the data mark stays well inside the controller's search window);
+        # finally, no margin at all.
+        margin = nominal * TAIL_MARGIN_PCT // 100
+        g2span = (g.gap2 - g.gap2_min) * (2 if fm else 1)
+        attempts = [(True, 0, margin), (False, 0, margin)]
+        attempts += [(False, c, margin) for c in range(1, g2span + 1)]
+        attempts += [(False, g2span, 0)]
+        for iam, cut, want in attempts:
+            body = sum(cells(s, cut=cut) for s in normal)
+            pre = std_pre if iam else short_pre
+            gap3 = (nominal - pre - body - want) // gap_unit
+            if gap3 >= g.gap3_min:
+                break
         else:
-            # Over-full track: drop the index mark, shrink the gaps.
-            iam = False
-            gap3 = max(g.gap3_min, (nominal - 16 * cpb(rate) - body) // gap_unit)
-            notes.append('%d sectors squeezed onto track (gap3=%d)' % (len(secs), gap3))
+            gap3 = g.gap3_min
+        gap3 = min(gap3, g.gap3_std)
+        if not iam:
+            what = '%d sectors squeezed onto track (gap3=%d' % (len(secs), gap3)
+            if cut:
+                what += ', gap2 shortened by %d' % cut
+            notes.append(what + ')')
 
     enc(bytes([g.filler]) * (g.gap4a_std if iam else 16))
     if iam:
@@ -449,7 +478,13 @@ def build_sector_track(cyl, head, secs, base_rate, opts, notes):
         room = None
         if s in oversize:
             room = (nominal - len(tb)) // cpb(s.rate) - (Gaps(s.density == 1).sector_len(s, 0) - 2)
-        write_sector(tb, cyl, head, s, gap3, opts, notes, room)
+        write_sector(tb, cyl, head, s, gap3, opts, notes, room, cut)
+    if not oversize:
+        spare = nominal - len(tb) + gap3 * cpb(secs[-1].rate)
+        if 0 <= spare < nominal * TAIL_MARGIN_PCT // 100:
+            notes.append('only %.1f%% of the revolution spare after the last '
+                         'sector: a real floppy may need a slow-spinning drive'
+                         % (spare * 100.0 / nominal))
 
     rates = sorted({DENSITY_NAME[s.density] for s in secs})
     if len(rates) > 1:
