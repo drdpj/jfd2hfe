@@ -638,19 +638,29 @@ def verify_track(tb, cyl, head, secs, base_rate):
 # ----------------------------------------------------------------------------
 
 def disc_geometry(jfd):
-    """(sizecode, density, spt) of the disc's normal tracks."""
+    """(sizecode, density, ids) of the disc's normal tracks; ids is the
+    range of sector numbers on one (usually 0..spt-1, but some formats count
+    from 1)."""
     shapes = Counter()
     for secs in jfd.tracks.values():
         for s in secs:
             if not s.flags & (F_ERRORS | F_DO3 | F_SLOW):
                 shapes[(s.sizecode, s.density)] += 1
     if not shapes:
-        return 3, 2, 5
+        return 3, 2, range(5)
     sizecode, density = shapes.most_common(1)[0][0]
-    spt = 1 + max(s.num for secs in jfd.tracks.values() for s in secs
-                  if (s.sizecode, s.density) == (sizecode, density)
-                  and not s.flags & (F_ERRORS | F_DO3 | F_SLOW))
-    return sizecode, density, spt
+    # Sector numbering: the commonest per-track range, not the highest
+    # sector number on the disc.  Protection tracks are often unflagged but
+    # numbered oddly (Topologika: random IDs up to 219; ArcPinball: 5-9).
+    counts = Counter()
+    for secs in jfd.tracks.values():
+        nums = [s.num for s in secs
+                if (s.sizecode, s.density) == (sizecode, density)
+                and not s.flags & (F_ERRORS | F_DO3 | F_SLOW)]
+        if nums:
+            counts[(min(min(nums), 1), max(nums))] += 1
+    lo, hi = max(counts.items(), key=lambda kv: (kv[1], kv[0][1]))[0]
+    return sizecode, density, range(lo, hi + 1)
 
 
 def is_special(secs, geom):
@@ -659,17 +669,17 @@ def is_special(secs, geom):
     return (any(s.flags & (F_ERRORS | F_DO3 | F_SLOW) for s in secs)
             or len(nums) != len(set(nums))
             or any((s.sizecode, s.density) != geom[:2] for s in secs)
-            or max(nums) >= geom[2])
+            or not set(nums) <= set(geom[2]))
 
 
 def plan_track(jfd, t, geom, opts):
     """Return (sectors to write in physical order, Read Track sector, notes)."""
-    sizecode, density, spt = geom
+    sizecode, density, ids = geom
     secs = jfd.tracks.get(t)
     if secs is None:
         if opts.strict:
             return [], None, []
-        return [Sector.blank(n, sizecode, density) for n in range(spt)], None, []
+        return [Sector.blank(n, sizecode, density) for n in ids], None, []
 
     if is_special(secs, geom):
         odd = [s for s in secs if s.flags & F_ERRORS or s.flags & F_DO3
@@ -704,10 +714,10 @@ def plan_track(jfd, t, geom, opts):
                 and not any(s.flags & (F_NOT_FOUND | F_ID_CRC) for s in secs)
                 and len(nums) == len(set(nums)) and nums == sorted(nums)
                 and all((s.sizecode, s.density) == geom[:2] for s in out)
-                and max(nums) < spt):
+                and set(nums) <= set(ids)):
             have = {s.num: s for s in out}
             out = [have.get(n) or Sector.blank(n, sizecode, density)
-                   for n in range(spt)]
+                   for n in ids]
             if len(out) > len(have):
                 notes.append('%d unread sector(s) filled blank'
                              % (len(out) - len(have)))
@@ -720,7 +730,7 @@ def plan_track(jfd, t, geom, opts):
         return sorted(secs, key=lambda s: s.num), None, []
     have = {s.num: s for s in secs}
     return [have.get(n) or Sector.blank(n, sizecode, density)
-            for n in range(spt)], None, []
+            for n in ids], None, []
 
 
 def zone_check(m):
@@ -790,7 +800,7 @@ def convert(source, out_path, opts, log, label=None):
         % (jfd.min_version // 100, jfd.min_version % 100, jfd.id,
            seq & 0xFF, (seq >> 16) & 0xFF,
            (', "%s"' % jfd.title) if jfd.title else '',
-           DENSITY_NAME[geom[1]], geom[2], 128 << geom[0],
+           DENSITY_NAME[geom[1]], len(geom[2]), 128 << geom[0],
            'write-protected' if jfd.bit_flags & 1 else 'writable'))
     log('  %s' % why)
     if jfd.has_delta:

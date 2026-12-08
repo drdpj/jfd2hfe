@@ -105,6 +105,33 @@ class TailMargin(unittest.TestCase):
         self.assertTrue(any('asked for 10%' in x for x in notes), notes)
 
 
+class Geometry(unittest.TestCase):
+    """Normal-track shape comes from the common case, not the outliers."""
+
+    @staticmethod
+    def disc(tracks):
+        return argparse.Namespace(tracks={
+            t: [J.Sector.blank(n, sc, 2) for n, sc in secs]
+            for t, secs in tracks.items()})
+
+    def test_unflagged_protection_numbers(self):
+        # Topologika-style: random high IDs on a few late tracks.
+        tracks = {t: [(n, 3) for n in range(5)] for t in range(140)}
+        tracks[150] = [(33, 2), (75, 3), (218, 3)]
+        tracks[159] = [(n, 3) for n in range(5, 10)]
+        self.assertEqual(J.disc_geometry(self.disc(tracks)), (3, 2, range(5)))
+
+    def test_numbered_from_one(self):
+        tracks = {t: [(n, 2) for n in range(1, 11)] for t in range(160)}
+        tracks[3] = [(n, 2) for n in range(3, 11)]       # partly read
+        self.assertEqual(J.disc_geometry(self.disc(tracks)),
+                         (2, 2, range(1, 11)))
+        out, _, _ = J.plan_track(self.disc(tracks), 3,
+                                 (2, 2, range(1, 11)),
+                                 argparse.Namespace(strict=False, no_sort=False))
+        self.assertEqual([s.num for s in out], list(range(1, 11)))
+
+
 class Batch(unittest.TestCase):
     def test_zip_and_directory_input(self):
         src = tempfile.mkdtemp()
