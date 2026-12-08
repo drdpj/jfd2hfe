@@ -86,7 +86,39 @@ Fire & Ice (1995) (Warner Interactive Entertainment) F1015401.jfd
   `GDK_BACKEND=x11 SDL_VIDEODRIVER=x11` or its right-click menu won't
   appear.
 * Run the game from **disc 1**. Later discs are often data-only (e.g. Fire &
-  Ice disc 2 has no `!Run`); the game asks for them.
+  Ice disc 2 has no `!Run`); the game asks for them. See
+  [Troubleshooting](#troubleshooting) if a game ignores a disc.
+
+## Troubleshooting
+
+**The game ignores the disc, beeps, or can't find its files, but the drive
+doesn't move.** Many games from before about 1992 assume the machine booted
+from floppy, so ADFS is the *current* filing system. They use commands such as
+`*MOUNT 0` or paths like `:0.$.FILE`, which go to whatever filing system is
+current. If your machine boots from IDEFS, SCSIFS, a network etc., those go
+to the wrong device. For example, E-Type just beeps at "PLEASE INSERT A
+TRACKS DISC" and the drive never moves. Start such games from the command
+line (F12) as if booting from the floppy:
+
+```
+*ADFS
+*MOUNT 0
+*EXEC !BOOT
+```
+
+(or `*RUN` the game's `!Run` instead of `*EXEC !BOOT`). An original floppy
+behaves the same, so this is not a conversion problem.
+
+**Multi-disc games:** run the game from disc 1. Later discs are often
+data-only (they may have an application folder with no `!Run`). When the game
+asks for the next disc, change images on the Gotek. Then click or press a key
+as the game asks: most games don't notice a disc change on their own.
+FlashFloppy's display keeps showing the last cylinder until the game reads
+the new disc.
+
+**Something still fails:** try the same `.jfd` under ADFFS on the same
+machine. If it works there and the `.hfe` doesn't, please open an issue with
+the converter's output for that disc.
 
 ## Self-test
 
@@ -149,8 +181,10 @@ absence). Output ends in `verified` or `N VERIFY PROBLEMS`.
 
 The converted samples were also checked with Greaseweazle's independent
 decoder (`gw convert`, and its IBM codec at FM-125/MFM-250/MFM-500). They all
-mount in Arculator (emulated WD1772), and Fire & Ice, the most heavily
-protected sample, boots and plays from the converted images.
+mount in Arculator (emulated WD1772). On a real A5000 (82C711, RISC OS
+3.11) with a FlashFloppy Gotek, Fire & Ice (the most heavily protected
+sample) and the four-disc E-Type Compendium both boot and play from the
+converted images.
 
 For ADFS discs, track 0 is also checked against the free-space map (new-map
 zone check byte, or the old-map root directory). The converter stops with an
