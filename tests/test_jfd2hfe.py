@@ -15,6 +15,7 @@ Uses synthetic JFDs (tests/make_test_jfd.py), plus any real .jfd files placed
 in tests/samples/.  Each generated track is decoded again by jfd2hfe's own
 WD1772-style verifier; conversion must report no problems.
 """
+import argparse
 import glob
 import io
 import os
@@ -78,6 +79,30 @@ class Synthetic(unittest.TestCase):
         self.assertEqual(rc, 0, log)
         jfd = J.JFD(os.path.join(self.dir, 'delta.jfd'))
         self.assertEqual(jfd.tracks[10][3].data, b'\xAA' * 1024)
+
+
+class TailMargin(unittest.TestCase):
+    """Over-full tracks keep spare room at the end for real floppies."""
+
+    def build(self, pct):
+        secs = [J.Sector.blank(n, 1, 2) for n in range(19)]   # 19 x 256, DD
+        for s in secs:
+            s.data = bytes([s.num]) * 256
+        opts = argparse.Namespace(weak=0, tail_margin=pct)
+        notes = []
+        tb = J.build_sector_track(79, 0, secs, 250, opts, notes)
+        self.assertEqual(J.verify_track(tb, 79, 0, secs, 250), [])
+        self.assertEqual(len(tb), J.nominal_cells(250))
+        return notes
+
+    def test_default_margin(self):
+        notes = self.build(2)
+        self.assertTrue(any('squeezed' in x for x in notes), notes)
+        self.assertFalse(any('only' in x for x in notes), notes)
+
+    def test_margin_too_big(self):
+        notes = self.build(10)
+        self.assertTrue(any('asked for 10%' in x for x in notes), notes)
 
 
 class Batch(unittest.TestCase):

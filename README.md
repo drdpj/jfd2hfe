@@ -71,6 +71,7 @@ Fire & Ice (1995) (Warner Interactive Entertainment) F1015401.jfd
 | `--skip-existing` | Don't redo discs whose `.hfe` already exists |
 | `--hfe-version 3` | Write HFE v3 instead of v1 |
 | `--weak N` | Make the last N bytes of each data-CRC-error sector weak (implies v3); see below |
+| `--tail-margin PCT` | Spare room (% of a revolution) kept after the last sector on over-full tracks, for writing real floppies (default 2, max 10; 0 = as tightly packed as the original) |
 | `--strict` | Write only what the JFD contains; don't format unread sectors/tracks |
 | `--writable` | Mark the image writable even if the JFD is flagged write-protected |
 | `--cylinders N` | Force the number of cylinders |
@@ -135,8 +136,15 @@ Greaseweazle starts each track at the index pulse and stops at the next one.
 So the converter keeps 2% of every track spare after the last sector, which
 covers drives spinning up to about 2% fast. Without that spare room, Fire &
 Ice's over-full protection track wrote with its last sector cut short
-(disc error &22). If a track can't be given that margin, the converter says
-so in its notes for that disc. To check a disc, read it back with `gw read`
+(disc error &22). Change it with `--tail-margin PCT`. A bigger margin suits a
+fast or worn drive. `--tail-margin 0` packs tracks as tightly as the
+original, which is fine for a Gotek. If a track can't be given the margin
+asked for, the converter uses its tightest layout and says how much spare it
+managed.
+
+A disc error on an *ordinary* track (5 sectors on an E-format disc, nowhere
+near cylinder 79/80) is usually the media or the drive heads, not the image:
+clean the heads and try again. To check a disc, read it back with `gw read`
 and boot the `.scp` in Arculator.
 
 ## Self-test

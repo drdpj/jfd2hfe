@@ -349,7 +349,7 @@ class Gaps:
                 self.sync + self.marklen + n + 2)
 
 
-TAIL_MARGIN_PCT = 2     # spare revolution kept after the last sector
+TAIL_MARGIN_PCT = 2.0   # default spare revolution after the last sector (%)
 
 
 def nominal_cells(base_rate):
@@ -449,12 +449,12 @@ def build_sector_track(cyl, head, secs, base_rate, opts, notes):
         # last sector.  Fit in order of preference: standard layout; no
         # index mark; shorter gap2 (the game only reads these tracks, and
         # the data mark stays well inside the controller's search window);
-        # finally, no margin at all.
-        margin = nominal * TAIL_MARGIN_PCT // 100
+        # finally, the tightest layout, with whatever margin that leaves.
+        pct = getattr(opts, 'tail_margin', TAIL_MARGIN_PCT)
+        margin = int(nominal * pct / 100)
         g2span = (g.gap2 - g.gap2_min) * (2 if fm else 1)
         attempts = [(True, 0, margin), (False, 0, margin)]
         attempts += [(False, c, margin) for c in range(1, g2span + 1)]
-        attempts += [(False, g2span, 0)]
         for iam, cut, want in attempts:
             body = sum(cells(s, cut=cut) for s in normal)
             pre = std_pre if iam else short_pre
@@ -462,7 +462,9 @@ def build_sector_track(cyl, head, secs, base_rate, opts, notes):
             if gap3 >= g.gap3_min:
                 break
         else:
-            gap3 = g.gap3_min
+            # The margin can't be met: use the tightest layout, which leaves
+            # as much spare as possible.
+            iam, cut, gap3 = False, g2span, g.gap3_min
         gap3 = min(gap3, g.gap3_std)
         if not iam:
             what = '%d sectors squeezed onto track (gap3=%d' % (len(secs), gap3)
@@ -481,10 +483,9 @@ def build_sector_track(cyl, head, secs, base_rate, opts, notes):
         write_sector(tb, cyl, head, s, gap3, opts, notes, room, cut)
     if not oversize:
         spare = nominal - len(tb) + gap3 * cpb(secs[-1].rate)
-        if 0 <= spare < nominal * TAIL_MARGIN_PCT // 100:
+        if 0 <= spare < margin:
             notes.append('only %.1f%% of the revolution spare after the last '
-                         'sector: a real floppy may need a slow-spinning drive'
-                         % (spare * 100.0 / nominal))
+                         'sector (asked for %g%%)' % (spare * 100.0 / nominal, pct))
 
     rates = sorted({DENSITY_NAME[s.density] for s in secs})
     if len(rates) > 1:
@@ -955,6 +956,13 @@ def main(argv=None):
                     help='make the last N bytes of each data-CRC-error sector '
                          'weak (different every read). Off by default: ADFFS '
                          'returns the same bytes every time')
+    ap.add_argument('--tail-margin', type=float, default=TAIL_MARGIN_PCT,
+                    metavar='PCT',
+                    help='%% of the revolution to keep spare after the last '
+                         'sector on over-full tracks, so they survive being '
+                         'written to a real floppy by a fast-spinning drive '
+                         '(default %(default)g; 0 = pack as tightly as the '
+                         'original)')
     ap.add_argument('--strict', action='store_true',
                     help='write only what the JFD contains: do not format '
                          'unread sectors and tracks')
@@ -964,6 +972,8 @@ def main(argv=None):
     ap.add_argument('--writable', action='store_true',
                     help='allow writes even if the JFD is flagged write-protected')
     opts = ap.parse_args(argv)
+    if not 0 <= opts.tail_margin <= 10:
+        ap.error('--tail-margin must be between 0 and 10')
     if opts.weak:
         opts.hfe_version = 3
 
