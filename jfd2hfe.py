@@ -955,6 +955,7 @@ def write_hfe(tracks, ncyl, base_rate, v3, write_allowed, fm_only):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(
+        prog='jfd2hfe',
         description='Convert ADFFS JFD floppy images to HFE for Gotek/FlashFloppy, '
                     'recreating the recorded copy-protection errors.')
     ap.add_argument('--version', action='version',
