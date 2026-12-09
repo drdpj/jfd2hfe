@@ -12,11 +12,37 @@ Pure Python 3.8+, no dependencies. Linux, macOS or Windows.
 
 ## Quick start
 
+The easiest way is with [uv](https://docs.astral.sh/uv/), which fetches the
+latest version from GitHub each time, so you never need to update anything:
+
+```
+uvx --refresh --from git+https://github.com/drdpj/jfd2hfe jfd2hfe "Game (1991) (Publisher) F1234501.jfd"
+```
+
+This writes `Game (1991) (Publisher) F1234501.hfe` next to the input. uv also
+fetches a suitable Python if you don't have one.
+
+The command is long. Two shorter alternatives:
+
+* **Install it as a command** (then just type `jfd2hfe ...`):
+  ```
+  uv tool install git+https://github.com/drdpj/jfd2hfe
+  uv tool upgrade jfd2hfe        # whenever you want the latest
+  ```
+* **Run the script straight from GitHub** (always the latest):
+  ```
+  uv run https://raw.githubusercontent.com/drdpj/jfd2hfe/main/jfd2hfe.py "Game F1234501.jfd"
+  ```
+
+Without uv, download `jfd2hfe.py` (or clone the repository) and run it with
+any Python 3.8 or later:
+
 ```
 python3 jfd2hfe.py "Game (1991) (Publisher) F1234501.jfd"
 ```
 
-This writes `Game (1991) (Publisher) F1234501.hfe` next to the input.
+`jfd2hfe --version` shows which version you have. The examples below use
+`jfd2hfe`; substitute whichever form you use.
 
 ## Converting a whole collection at once
 
@@ -26,14 +52,14 @@ to artwork and manuals. jfd2hfe reads the JFDs **straight out of the zips**
 for a collection of downloaded archives:
 
 ```
-python3 jfd2hfe.py -o ~/gotek ~/Downloads/JASPP
+jfd2hfe -o ~/gotek ~/Downloads/JASPP
 ```
 
 * Every `.jfd` inside every `.zip`, and every loose `.jfd`, anywhere under
   `~/Downloads/JASPP` is converted into `~/gotek/`, with the disc's own name
   plus `.hfe` (e.g. `Fire & Ice (1995) (Warner Interactive Entertainment)
   F1015401.hfe`). Artwork, manuals etc. are ignored.
-* Inputs can be mixed: `python3 jfd2hfe.py -o out a.zip b.jfd somedir/`
+* Inputs can be mixed: `jfd2hfe -o out a.zip b.jfd somedir/`
 * Add `--skip-existing` to re-run after downloading more games: discs that
   are already converted are skipped.
 * Without `-o`, each `.hfe` is written next to its `.zip` / `.jfd`.

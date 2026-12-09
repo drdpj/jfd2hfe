@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.8"
+# dependencies = []
+# ///
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 DanielJ
 #
@@ -34,6 +38,8 @@ or when weak bits are requested with --weak.
 
 No third party dependencies.  Python 3.8+.
 """
+
+__version__ = '1.1.0'
 
 import argparse
 import gzip
@@ -951,6 +957,8 @@ def main(argv=None):
     ap = argparse.ArgumentParser(
         description='Convert ADFFS JFD floppy images to HFE for Gotek/FlashFloppy, '
                     'recreating the recorded copy-protection errors.')
+    ap.add_argument('--version', action='version',
+                    version='%(prog)s ' + __version__)
     ap.add_argument('inputs', nargs='+',
                     help='.jfd files, JASPP .zip archives, or directories '
                          '(searched recursively for both)')

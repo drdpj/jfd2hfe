@@ -1,0 +1,28 @@
+[project]
+name = "jfd2hfe"
+dynamic = ["version"]
+description = "Convert ADFFS JFD floppy images to HFE for Gotek/FlashFloppy, recreating the recorded copy-protection errors"
+readme = "README.md"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
+requires-python = ">=3.8"
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/drdpj/jfd2hfe"
+
+[project.scripts]
+jfd2hfe = "jfd2hfe:main"
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "jfd2hfe.py"
+
+[tool.hatch.build.targets.wheel]
+only-include = ["jfd2hfe.py"]
+
+[tool.hatch.build.targets.sdist]
+only-include = ["jfd2hfe.py", "README.md", "LICENSE", "tests/test_jfd2hfe.py", "tests/make_test_jfd.py"]

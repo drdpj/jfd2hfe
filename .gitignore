@@ -12,3 +12,6 @@ tests/samples/
 .claude/
 __pycache__/
 *.pyc
+.venv/
+dist/
+uv.lock
