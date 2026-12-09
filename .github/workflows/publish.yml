@@ -1,0 +1,43 @@
+# Publish to PyPI when a GitHub release is published (trusted publishing:
+# no tokens; PyPI trusts this workflow in drdpj/jfd2hfe).
+name: Publish to PyPI
+
+on:
+  release:
+    types: [published]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Run tests
+        run: uv run --python 3.12 --no-project python -m unittest discover -s tests
+      - name: Check the tag matches __version__
+        run: |
+          version=$(uv run --no-project python -c "import jfd2hfe; print(jfd2hfe.__version__)")
+          tag="${GITHUB_REF_NAME#v}"
+          if [ "$version" != "$tag" ]; then
+            echo "::error::release tag $GITHUB_REF_NAME does not match __version__ $version"
+            exit 1
+          fi
+      - name: Build
+        run: uv build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1

@@ -12,26 +12,27 @@ Pure Python 3.8+, no dependencies. Linux, macOS or Windows.
 
 ## Quick start
 
-The easiest way is with [uv](https://docs.astral.sh/uv/), which fetches the
-latest version from GitHub each time, so you never need to update anything:
+The easiest way is with [uv](https://docs.astral.sh/uv/):
 
 ```
-uvx --refresh --from git+https://github.com/drdpj/jfd2hfe jfd2hfe "Game (1991) (Publisher) F1234501.jfd"
+uvx jfd2hfe@latest "Game (1991) (Publisher) F1234501.jfd"
 ```
 
-This writes `Game (1991) (Publisher) F1234501.hfe` next to the input. uv also
-fetches a suitable Python if you don't have one.
+This writes `Game (1991) (Publisher) F1234501.hfe` next to the input.
+`@latest` makes uv check PyPI for a newer release each time, so you never need
+to update anything. uv also fetches a suitable Python if you don't have one.
 
-The command is long. Two shorter alternatives:
+Alternatively:
 
 * **Install it as a command** (then just type `jfd2hfe ...`):
   ```
-  uv tool install git+https://github.com/drdpj/jfd2hfe
+  uv tool install jfd2hfe
   uv tool upgrade jfd2hfe        # whenever you want the latest
   ```
-* **Run the script straight from GitHub** (always the latest):
+  (`pipx install jfd2hfe` or `pip install jfd2hfe` work too.)
+* **Run the very latest code from GitHub**, including unreleased changes:
   ```
-  uv run https://raw.githubusercontent.com/drdpj/jfd2hfe/main/jfd2hfe.py "Game F1234501.jfd"
+  uvx --refresh --from git+https://github.com/drdpj/jfd2hfe jfd2hfe ...
   ```
 
 Without uv, download `jfd2hfe.py` (or clone the repository) and run it with
@@ -272,6 +273,13 @@ summarised at the top of `jfd2hfe.py`. Gotchas:
   shifts every sector by 4 bytes, and ADFS then reports "Disc not understood".
 * Track index = cylinder × 2 + head; up to 166 entries (cylinders 80–82 are
   "extended" tracks, used by some protections, e.g. Fire & Ice).
+
+## Releasing
+
+Bump `__version__` near the top of `jfd2hfe.py`, push, then create a GitHub
+release tagged `v<version>` (e.g. `v1.1.0`). The
+[publish workflow](.github/workflows/publish.yml) runs the tests, checks the
+tag matches `__version__`, and uploads to PyPI.
 
 ## Licence
 
